@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block nav %}<nav><a href="/admin/#runs">返回任务列表</a></nav>{% endblock %}
+{% block nav %}<nav><a href="{{ request.scope.get('root_path', '') }}/admin/#runs">返回任务列表</a></nav>{% endblock %}
 {% block body %}
 <h1>任务详情</h1>
 <section>

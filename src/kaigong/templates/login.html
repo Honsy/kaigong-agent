@@ -4,7 +4,7 @@
 <div class="box login">
   <h1>管理台登录</h1>
   {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
-  <form class="form" method="post" action="/admin/login">
+  <form class="form" method="post" action="{{ request.scope.get('root_path', '') }}/admin/login">
     <label for="token">管理密钥</label>
     <input id="token" type="password" name="token" required autocomplete="current-password">
     <div><button>登录</button></div>

@@ -25,6 +25,8 @@ API 和 worker 分进程运行，使用同一个 PostgreSQL 库。首次登录 `
 
 [deploy/nginx.conf](deploy/nginx.conf) 包含 HTTP 跳转 HTTPS、管理登录限速以及 SSE 禁缓冲。替换示例域名并准备 TLS 证书，通过 `nginx -t` 后启用配置。复制 [上游代理片段](deploy/kaigong-upstream.conf) 到 Nginx 配置引用的位置。API 绑定 `127.0.0.1:8090`，只信任来自回环代理的转发头。生产环境使用默认的 Secure Cookie。本地纯 HTTP 开发可显式配置 `KAIGONG_INSECURE_LOCAL_COOKIE=1`。
 
+通过既有 HTTPS 域名的子路径部署时，给 API 配置 `KAIGONG_PUBLIC_PREFIX`，例如 `/agent`。反代应去掉该前缀再转发给 API，并保留流式响应。
+
 [API](deploy/kaigong-api.service) 和 [worker](deploy/kaigong-worker.service) 提供 systemd 运行模板。将各自环境变量写到模板对应的环境文件，限制文件权限。官方 PostgreSQL 数据备份工具可对该独立库备份。
 
 ## 管理台

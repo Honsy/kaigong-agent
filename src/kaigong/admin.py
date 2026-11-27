@@ -94,10 +94,10 @@ async def login_submit(request: Request):
         ):
             return render(request, "login.html", {"error": "管理密钥不正确。"}, 401)
     session = await request.app.state.platform.open_admin_session(request.app.state.admin_token)
-    response = RedirectResponse("/admin/", status_code=303)
+    response = RedirectResponse(request.scope.get("root_path", "") + "/admin/", status_code=303)
     response.set_cookie(
         cookie, session, max_age=8 * 3600, httponly=True, secure=request.app.state.secure_cookie,
-        samesite="strict", path="/admin",
+        samesite="strict", path=request.scope.get("root_path", "") + "/admin",
     )
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -106,7 +106,7 @@ async def login_submit(request: Request):
 @router.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     if not await operator(request):
-        return RedirectResponse("/admin/login", status_code=303)
+        return RedirectResponse(request.scope.get("root_path", "") + "/admin/login", status_code=303)
     return await dashboard(request)
 
 
@@ -124,8 +124,8 @@ async def action(request: Request):
         try:
             if name == "logout":
                 await platform.close_admin_session(request.cookies[cookie])
-                response = RedirectResponse("/admin/login", status_code=303)
-                response.delete_cookie(cookie, path="/admin")
+                response = RedirectResponse(request.scope.get("root_path", "") + "/admin/login", status_code=303)
+                response.delete_cookie(cookie, path=request.scope.get("root_path", "") + "/admin")
                 return response
             if name == "save_agent":
                 agent_id = identifier(form, "agent_id")
@@ -168,13 +168,13 @@ async def action(request: Request):
             return await dashboard(request, message="项目或 Agent 尚未启用，或者项目未获授权。", status=409)
         except RunLimitExceeded:
             return await dashboard(request, message="项目已达到 24 小时任务上限。", status=429)
-    return RedirectResponse("/admin/?saved=1", status_code=303)
+    return RedirectResponse(request.scope.get("root_path", "") + "/admin/?saved=1", status_code=303)
 
 
 @router.get("/runs/{run_id}", response_class=HTMLResponse)
 async def run_detail(run_id: UUID, request: Request):
     if not await operator(request):
-        return RedirectResponse("/admin/login", status_code=303)
+        return RedirectResponse(request.scope.get("root_path", "") + "/admin/login", status_code=303)
     run = await request.app.state.store.get(run_id)
     if run is None:
         raise HTTPException(404, "Run not found")

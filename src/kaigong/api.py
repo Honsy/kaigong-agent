@@ -37,7 +37,7 @@ async def lifespan(app: FastAPI):
         await app.state.store.pool.close()
 
 
-app = FastAPI(title="Kaigong Agent", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Kaigong Agent", version="1.0.0", lifespan=lifespan, root_path=os.getenv("KAIGONG_PUBLIC_PREFIX", ""))
 app.include_router(admin_router)
 
 
@@ -83,8 +83,8 @@ Access = Annotated[dict, Depends(authenticate)]
 
 
 @app.get("/", include_in_schema=False)
-async def index():
-    return RedirectResponse("/admin/")
+async def index(request: Request):
+    return RedirectResponse(request.scope.get("root_path", "") + "/admin/")
 
 
 @app.get("/health")
@@ -119,7 +119,7 @@ async def create_run(
         raise HTTPException(409, "Idempotency key already used for another task") from None
     except RunLimitExceeded:
         raise HTTPException(429, "Project run limit reached") from None
-    base = f"/api/v1/runs/{row['id']}"
+    base = request.scope.get("root_path", "") + f"/api/v1/runs/{row['id']}"
     return {**row, "status_url": base, "events_url": base + "/events"}
 
 
