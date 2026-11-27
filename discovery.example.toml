@@ -1,0 +1,15 @@
+categories = ["ai-ae0faa3203a9", "draw", "ai-audio"]
+official_hosts = [
+    "comfy.org", "docs.comfy.org", "github.com", "api.github.com",
+    "runway.com", "runwayml.com", "help.runwayml.com",
+    "lumalabs.ai", "app.lumalabs.ai", "ltx.io", "app.ltx.studio", "www.meshy.ai", "www.krea.ai",
+    "pixverse.ai", "app.pixverse.ai", "hailuoai.com", "klingai.com", "www.vidu.cn",
+    "help.aliyun.com", "tongyi.aliyun.com", "jimeng.jianying.com", "www.liblib.art", "www.liblib.tv",
+    "stability.ai", "stableaudio.com", "www.mureka.ai", "fish.audio",
+]
+
+[sources]
+Luma = "https://lumalabs.ai/learning-center"
+LTX = "https://ltx.io/blog"
+Wan = "https://help.aliyun.com/zh/model-studio/newly-released-models"
+ComfyUI = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases?per_page=4"

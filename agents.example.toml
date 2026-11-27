@@ -1,0 +1,4 @@
+[agents.assistant]
+instructions = "Answer in the user's language and use tools when they can verify a fact."
+tools = ["current_time", "count_words"]
+max_turns = 6

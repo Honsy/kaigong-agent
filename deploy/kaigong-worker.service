@@ -1,0 +1,17 @@
+[Unit]
+Description=Kaigong Agent worker
+After=network.target
+
+[Service]
+User=kaigong
+Group=kaigong
+WorkingDirectory=/opt/kaigong-agent
+EnvironmentFile=/etc/kaigong-agent/worker.env
+ExecStart=/opt/kaigong-agent/.venv/bin/kaigong-worker
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

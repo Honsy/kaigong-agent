@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Kaigong 管理台{% endblock %}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#142039;font:15px/1.55 system-ui,"PingFang SC",sans-serif}
+a{color:#2154bf}header{background:#fff;border-bottom:1px solid #d9e0ed}header>div,main{max-width:1150px;margin:auto;padding:16px 22px}
+header>div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{text-decoration:none}h1,h2,h3{line-height:1.25}h1{font-size:1.8rem}h2{margin:0 0 16px;font-size:1.25rem}h3{font-size:1rem}p{margin:.5rem 0 1rem}
+section,.box{background:#fff;border:1px solid #d9e0ed;border-radius:10px;padding:18px;margin:0 0 16px}section{scroll-margin-top:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:18px}.form{display:grid;gap:8px}
+label{display:block;font-weight:550}label.checkbox{display:inline-flex;align-items:center;gap:6px;margin-right:10px}input:not([type=checkbox]),select,textarea{display:block;width:100%;border:1px solid #a6b3cb;border-radius:6px;background:#fff;padding:8px 9px;font:inherit;color:inherit}
+textarea{resize:vertical}button,.button{background:#2154bf;color:#fff;border:1px solid #2154bf;font:inherit;font-weight:600;border-radius:6px;padding:7px 12px;cursor:pointer;text-decoration:none}
+.secondary{background:#fff;color:#2154bf;border-color:#a6b3cb}.danger{color:#9a2338}.notice{padding:10px 13px;background:#e9efff;border-radius:6px}
+.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:9px 8px;border-bottom:1px solid #e3e8f1;vertical-align:top}tbody tr:last-child td{border:0}
+small,.muted{color:#4e607b}code,pre{overflow-wrap:anywhere}pre{white-space:pre-wrap}details{margin:12px 0}summary{cursor:pointer;font-weight:600}fieldset{border:1px solid #d9e0ed;border-radius:6px}
+:focus-visible{outline:2px solid #2154bf;outline-offset:2px}.login{max-width:460px;margin:10vh auto 0}
+</style>
+</head>
+<body>
+<header><div><strong>Kaigong 管理台</strong>{% block nav %}{% endblock %}</div></header>
+<main>{% block body %}{% endblock %}</main>
+</body></html>

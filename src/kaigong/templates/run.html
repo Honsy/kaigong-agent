@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block nav %}<nav><a href="/admin/#runs">返回任务列表</a></nav>{% endblock %}
+{% block body %}
+<h1>任务详情</h1>
+<section>
+  <p><code>{{ run.id }}</code></p>
+  <p>{{ run.agent_id }} · {{ run.agent_revision or "旧任务" }} · {{ run.status }}</p>
+  {% if run.error %}<p>{{ run.error }}</p>{% endif %}
+  {% if run.usage %}<p class="muted">{{ run.usage.requests }} 次模型请求 · 输入 {{ run.usage.input_tokens }} tokens · 输出 {{ run.usage.output_tokens }} tokens</p>{% endif %}
+  {% if run.result %}<h2>输出</h2><pre>{{ run.result }}</pre>{% endif %}
+</section>
+{% endblock %}

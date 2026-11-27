@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kaigong-agent"
+version = "0.1.0"
+description = "A configurable agent runtime with PostgreSQL-backed jobs and events"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "jinja2>=3.1,<4",
+  "httpx>=0.28,<1",
+  "python-multipart>=0.0.20,<1",
+  "openai-agents>=0.26,<0.27",
+  "psycopg[binary,pool]>=3.2,<4",
+  "uvicorn>=0.34,<1",
+]
+
+[project.scripts]
+kaigong-worker = "kaigong.worker:main"
+kaigong-schedule = "kaigong.schedule:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kaigong"]

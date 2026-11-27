@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% macro action_fields(name) -%}
+<input type="hidden" name="action" value="{{ name }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+{%- endmacro %}
+{% macro choose_project() -%}
+<label>项目<select name="project_id" required>{% for project in projects %}<option value="{{ project.id }}">{{ project.name }} · {{ project.id }}</option>{% endfor %}</select></label>
+{%- endmacro %}
+{% macro choose_agent() -%}
+<label>Agent<select name="agent_id" required>{% for agent in agents %}<option value="{{ agent.id }}">{{ agent.name }} · {{ agent.id }}</option>{% endfor %}</select></label>
+{%- endmacro %}
+{% block nav %}
+<nav><a href="#agents">Agent</a><a href="#projects">项目和密钥</a><a href="#runs">任务</a><a href="#audit">操作记录</a><a href="/docs">API 文档</a></nav>
+<form method="post" action="/admin/action">{{ action_fields("logout") }}<button class="secondary">退出</button></form>
+{% endblock %}
+{% block body %}
+<h1>Agent 管理</h1>
+{% if message %}<p class="notice" role="status">{{ message }}</p>{% elif request.query_params.get("saved") %}<p class="notice" role="status">已保存。</p>{% endif %}
+{% if new_key %}<section aria-label="新密钥"><label for="new-key">项目密钥</label><input id="new-key" readonly value="{{ new_key }}"><p class="muted">密钥只在创建时显示，请复制到调用方服务端。</p></section>{% endif %}
+<section id="agents">
+  <h2>Agent</h2>
+  <div class="grid">
+    <div class="table-scroll">
+      <table><thead><tr><th>名称</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody>
+      {% for agent in agents %}
+      <tr><td>{{ agent.name }}<br><code>{{ agent.id }}</code></td><td>{{ agent.revision }}</td><td>{{ "启用" if agent.enabled else "停用" }}</td><td><a href="/admin/?edit_agent={{ agent.id }}#agents">编辑</a></td></tr>
+      {% else %}<tr><td colspan="4">暂无 Agent。</td></tr>{% endfor %}</tbody></table>
+    </div>
+    {% set profile = selected_agent.get("profile", {}) %}
+    <form method="post" action="/admin/action" class="form">
+      {{ action_fields("save_agent") }}
+      <h3>{{ "编辑 Agent" if selected_agent else "新增 Agent" }}</h3>
+      <label>Agent ID<input name="agent_id" required maxlength="63" pattern="[a-z][a-z0-9-]*" value="{{ selected_agent.id }}" {% if selected_agent %}readonly{% endif %}></label>
+      <label>名称<input name="name" required maxlength="100" value="{{ selected_agent.name }}"></label>
+      <label>任务指令<textarea name="instructions" rows="4" maxlength="16000" required>{{ profile.instructions }}</textarea></label>
+      <label>模型<input name="model" maxlength="180" placeholder="使用服务默认模型" value="{{ profile.model or '' }}"></label>
+      <label>最大轮数<input type="number" name="max_turns" min="1" max="30" value="{{ profile.get('max_turns', 6) }}" required></label>
+      <label>输出格式<select name="output"><option value="text">文本</option><option value="discovery_candidates" {% if profile.output == "discovery_candidates" %}selected{% endif %}>目录候选 JSON</option></select></label>
+      <fieldset><legend>开放工具</legend>{% for tool in tools %}<label class="checkbox"><input type="checkbox" name="tools" value="{{ tool }}" {% if tool in profile.get("tools", []) %}checked{% endif %}>{{ tool }}</label>{% endfor %}</fieldset>
+      <label class="checkbox"><input type="checkbox" name="enabled" {% if selected_agent.get("enabled", true) %}checked{% endif %}>启用</label>
+      <div><button>保存 Agent</button> {% if selected_agent %}<a href="/admin/#agents">开始新增</a>{% endif %}</div>
+    </form>
+  </div>
+</section>
+<section id="projects">
+  <h2>项目和密钥</h2>
+  <div class="grid">
+    <div>
+      <div class="table-scroll"><table><thead><tr><th>项目</th><th>授权 Agent</th><th>操作</th></tr></thead><tbody>
+      {% for project in projects %}<tr><td>{{ project.name }}<br><code>{{ project.id }}</code> · {{ "启用" if project.enabled else "停用" }}<br><small>{{ project.daily_run_limit }} 次 / 24 小时</small></td><td>{{ project.agents|join('、') or '未授权' }}</td><td><a href="/admin/?edit_project={{ project.id }}#projects">编辑</a></td></tr>
+      {% else %}<tr><td colspan="3">暂无项目。</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% if projects and agents %}
+      <details open><summary>管理 Agent 授权</summary>
+        <form method="post" action="/admin/action" class="form">{{ action_fields("grant") }}{{ choose_project() }}{{ choose_agent() }}
+          <label>操作<select name="grant"><option value="yes">授予</option><option value="no">撤销</option></select></label><div><button>保存授权</button></div>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    <form method="post" action="/admin/action" class="form">
+      {{ action_fields("save_project") }}
+      <h3>{{ "编辑项目" if selected_project else "新增项目" }}</h3>
+      <label>项目 ID<input name="project_id" maxlength="63" pattern="[a-z][a-z0-9-]*" required value="{{ selected_project.id }}" {% if selected_project %}readonly{% endif %}></label>
+      <label>项目名称<input name="name" maxlength="100" required value="{{ selected_project.name }}"></label>
+      <label>24 小时任务上限<input name="daily_run_limit" type="number" min="1" max="100000" required value="{{ selected_project.get('daily_run_limit', 200) }}"></label>
+      <label class="checkbox"><input type="checkbox" name="enabled" {% if selected_project.get("enabled", true) %}checked{% endif %}>启用</label>
+      <div><button>保存项目</button> {% if selected_project %}<a href="/admin/#projects">开始新增</a>{% endif %}</div>
+    </form>
+  </div>
+  {% if projects %}
+  <details><summary>创建 API 密钥</summary>
+    <form method="post" action="/admin/action" class="form">{{ action_fields("create_key") }}{{ choose_project() }}<label>密钥用途<input required name="name" maxlength="100" placeholder="服务名称或用途"></label><div><button>生成密钥</button></div></form>
+  </details>
+  {% endif %}
+  {% if keys %}
+  <div class="table-scroll"><table><thead><tr><th>项目</th><th>密钥</th><th>状态</th><th>操作</th></tr></thead><tbody>
+  {% for key in keys %}<tr><td>{{ key.project_id }}</td><td>{{ key.name }}<br><code>{{ key.prefix }}…</code></td><td>{{ "已撤销" if key.revoked_at else "有效" }}</td><td>
+    {% if not key.revoked_at %}<form method="post" action="/admin/action">{{ action_fields("revoke_key") }}<input type="hidden" name="key_id" value="{{ key.id }}"><button class="secondary danger">撤销</button></form>{% endif %}
+  </td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+</section>
+<section id="runs">
+  <h2>最近任务</h2>
+  {% if projects and agents %}
+  <details><summary>手动运行</summary>
+    <form method="post" action="/admin/action" class="form">{{ action_fields("run") }}{{ choose_project() }}{{ choose_agent() }}<label>任务内容<textarea name="input" required maxlength="32000" rows="4"></textarea></label><div><button>提交任务</button></div></form>
+  </details>
+  {% endif %}
+  <div class="table-scroll"><table><thead><tr><th>项目</th><th>Agent</th><th>状态</th><th>提交时间</th><th>操作</th></tr></thead><tbody>
+  {% for run in runs %}<tr><td>{{ run.project_id or "旧任务" }}</td><td>{{ run.agent }}</td><td>{{ run.status }}{% if run.error %}<br><small>{{ run.error }}</small>{% endif %}</td><td>{{ run.created_at.strftime("%Y-%m-%d %H:%M %Z") }}</td><td><a href="/admin/runs/{{ run.id }}">详情</a></td></tr>
+  {% else %}<tr><td colspan="5">暂无任务。</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section id="audit">
+  <h2>操作记录</h2>
+  <div class="table-scroll"><table><thead><tr><th>操作</th><th>对象</th><th>时间</th></tr></thead><tbody>
+  {% for event in audit %}<tr><td>{{ event.action }}</td><td><code>{{ event.target }}</code></td><td>{{ event.created_at.strftime("%Y-%m-%d %H:%M %Z") }}</td></tr>
+  {% else %}<tr><td colspan="3">暂无操作。</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}
