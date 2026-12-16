@@ -1,12 +1,36 @@
 {% extends "base.html" %}
-{% block nav %}<nav><a href="{{ request.scope.get('root_path', '') }}/admin/#runs">返回任务列表</a></nav>{% endblock %}
+{% block title %}任务详情 · Kaigong{% endblock %}
+{% block mode %}detail{% endblock %}
 {% block body %}
-<h1>任务详情</h1>
-<section>
-  <p><code>{{ run.id }}</code></p>
-  <p>{{ run.agent_id }} · {{ run.agent_revision or "旧任务" }} · {{ run.status }}</p>
-  {% if run.error %}<p>{{ run.error }}</p>{% endif %}
-  {% if run.usage %}<p class="muted">{{ run.usage.requests }} 次模型请求 · 输入 {{ run.usage.input_tokens }} tokens · 输出 {{ run.usage.output_tokens }} tokens</p>{% endif %}
-  {% if run.result %}<h2>输出</h2><pre>{{ run.result }}</pre>{% endif %}
+<div class="page-title"><a href="{{ home }}#runs">{{ icon("back") }}返回任务记录</a><a class="button secondary" href="{{ home }}runs/{{ run.id }}">{{ icon("refresh") }}刷新状态</a></div>
+<section class="panel group">
+  <div class="row"><div class="inline"><h2>{{ run.agent_id }}</h2><span class="version">v{{ run.agent_revision or '—' }}</span>{{ status(run.status) }}</div><a href="{{ home }}?edit_agent={{ run.agent_id }}#agents">编辑 Agent {{ icon("right") }}</a></div>
+  <code>{{ run.id }}</code>
+  {% if run.error %}<p class="notice alert" role="alert">{{ run.error|reason }}</p>{% endif %}
+  {% if run.result %}<pre>{{ run.result }}</pre>{% endif %}
+  <div class="facts">
+  {% for key,val in [('项目',run.project_id),('运行模型',run.model or '服务默认（未记录 ID）'),('提交时间（北京）',run.created_at|local_time('%Y-%m-%d %H:%M:%S')),('结束时间',run.finished_at|local_time)] %}
+    <div><small>{{ key }}</small><strong>{{ val or '—' }}</strong></div>
+  {% endfor %}
+  </div>
+  {% if run.usage %}<p class="muted">{{ run.usage.requests }} 次模型请求 · 输入 {{ run.usage.input_tokens }} / 输出 {{ run.usage.output_tokens }} Token</p>{% endif %}
+  <details><summary>任务输入</summary><pre>{{ run.input }}</pre></details>
 </section>
+{% set rejected = run.events|selectattr("kind","equalto","finding_rejected")|list %}
+{% if rejected %}
+<section class="panel"><div class="caption"><h3>候选驳回原因</h3><span class="count">{{ rejected|length }}</span></div>
+<div class="table-scroll"><table><thead><tr><th>序号</th><th>候选</th><th>原因</th></tr></thead><tbody>
+{% for e in rejected %}<tr><td>{{ e.position }}</td><td>{{ e.name or '未命名' }}</td><td>{{ e.reason }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
+<section class="panel"><div class="caption"><h3>执行记录</h3><small>北京时间</small></div>
+<div class="timeline">
+{% for e in run.events if e.kind != 'finding_rejected' %}
+<div><time>{{ e.created_at|local_time('%H:%M:%S') }}</time>
+{% if e.kind == 'status' %}{{ status(e.status) }}
+{% elif e.kind == 'progress' %}{{ {'model_started':'请求模型','thinking':'模型处理中'}.get(e.phase,e.phase) }} {{ e.model or '' }}
+{% elif e.kind == 'findings' %}核验通过 {{ e.verified }} 条，新增待审核 {{ e.created }} 条
+{% else %}{{ '调用工具' if e.kind=='tool_started' else '工具返回' }} <code>{{ e.tool }}</code>{% endif %}</div>
+{% endfor %}
+</div></section>
 {% endblock %}

@@ -1,13 +1,15 @@
 {% extends "base.html" %}
-{% block title %}登录 · Kaigong{% endblock %}
+{% block title %}管理台登录 · Kaigong{% endblock %}
+{% block mode %}sign-in{% endblock %}
 {% block body %}
-<div class="box login">
-  <h1>管理台登录</h1>
-  {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
-  <form class="form" method="post" action="{{ request.scope.get('root_path', '') }}/admin/login">
-    <label for="token">管理密钥</label>
-    <input id="token" type="password" name="token" required autocomplete="current-password">
-    <div><button>登录</button></div>
+<div class="login panel">
+  <div class="brand">{{ mark }}Kaigong</div>
+  <h1>登录管理台</h1>
+  <p class="muted">使用管理员密钥管理 Agent 和任务。</p>
+  {% if error %}<p class="notice alert" role="alert">{{ error }}</p>{% endif %}
+  <form class="form" method="post" action="{{ home }}login">
+    <label>管理密钥<input type="password" name="token" placeholder="输入管理密钥" required autocomplete="current-password"></label>
+    <button>登录 {{ icon("right") }}</button>
   </form>
 </div>
 {% endblock %}

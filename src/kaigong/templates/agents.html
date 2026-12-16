@@ -1,0 +1,71 @@
+{% set selected = selected_agent %}
+{% set profile = selected.get('profile', {}) %}
+{% set recent = (runs|selectattr("agent","equalto",selected.id)|list)[:4] if selected else [] %}
+{% set tool_labels = {'list_launch_sources':'列出官方来源','lookup_catalog':'目录查重','read_official_page':'读取官网','search_launches':'搜索发布动态','count_words':'字数统计','current_time':'当前时间'} %}
+<div class="page-title"><h1>Agent 管理</h1><a class="button" href="{{ home }}?new_agent=1#agents">{{ icon('plus') }}新建 Agent</a></div>
+<div class="workspace">
+<aside>
+  <section class="panel">
+    <div class="caption"><h3>全部 Agent</h3><span class="count">{{ agents|length }}</span></div>
+    <div class="choices">
+    {% for a in agents %}
+      <a href="{{ home }}?edit_agent={{ a.id }}#agents" class="choice {{ 'active' if selected.id==a.id else '' }}">
+        <span class="avatar {{ a.profile.output }}">{{ icon('discover' if a.profile.output == 'discovery_candidates' else 'agents') }}</span>
+        <span class="identity"><strong>{{ a.name }}</strong><code>{{ a.id }}</code></span>
+        <span class="dot {{ 'off' if not a.enabled else '' }}" title="{{ '启用' if a.enabled else '停用' }}" aria-label="{{ '启用' if a.enabled else '停用' }}"></span>
+      </a>
+    {% else %}<p>暂无 Agent</p>{% endfor %}
+    </div>
+  </section>
+  {% if selected %}
+  <section class="panel activity">
+    <div class="caption"><h3>最近任务</h3><a href="#runs">查看全部 {{ icon('right') }}</a></div>
+    {% for r in recent %}
+      <a class="activity-row" href="{{ home }}runs/{{ r.id }}">
+        <div class="row">{{ status(r.status) }}<time>{{ r.created_at|local_time('%m-%d %H:%M') }} {{ icon('right') }}</time></div>
+        {% if r.error %}<small>{{ r.error|reason }}</small>{% elif r.result is defined and r.result %}<small>{{ r.result|truncate(55) }}</small>{% endif %}
+      </a>
+    {% else %}<p class="muted group">暂无任务记录</p>{% endfor %}
+  </section>
+  {% endif %}
+</aside>
+<form method="post" action="{{ home }}action{% if selected %}?edit_agent={{ selected.id }}{% else %}?new_agent=1{% endif %}#agents" class="panel editor">
+  {{ action_fields("save_agent") }}
+  <div class="panel-title row">
+    <div class="inline"><h2>{{ '编辑 Agent' if selected else '新建 Agent' }}</h2>{% if selected %}<span class="version">v{{ selected.revision }}</span>{% endif %}</div>
+    <label class="toggle"><input type="checkbox" name="enabled" {% if selected.get("enabled",true) %}checked{% endif %}><span>启用</span></label>
+  </div>
+  <div class="group form">
+    <div class="cols">
+      <label>名称<input name="name" required maxlength="100" placeholder="例如 AIGC 新品发现" value="{{ selected.name }}"></label>
+      <label>Agent ID<input class="mono" name="agent_id" required maxlength="63" pattern="[a-z][a-z0-9-]*" placeholder="aigc-discovery" value="{{ selected.id }}" {% if selected %}readonly{% endif %}></label>
+    </div>
+    <div class="model-picker">
+      <div class="row"><label for="model">运行模型</label>{% if quota_url %}<a href="{{ quota_url }}" target="_blank" rel="noopener noreferrer">查看百炼额度 {{ icon('link') }}</a>{% endif %}</div>
+      <select name="model" id="model" class="mono">
+        <option value="">跟随默认模型{% if default_model %} · {{ default_model }}{% endif %}</option>
+        {% if profile.model and profile.model not in model_choices %}<option selected value="{{ profile.model }}">{{ profile.model }}</option>{% endif %}
+        {% for m in model_choices %}<option value="{{ m }}" {% if profile.model==m %}selected{% endif %}>{{ m }}</option>{% endfor %}
+        <option value="__custom__">自定义模型 ID…</option>
+      </select>
+      <label class="custom">模型 ID<input name="custom_model" maxlength="180" placeholder="填写服务商提供的模型 ID"></label>
+      {% if quota_url %}<small>额度以百炼控制台为准。切换模型前，请确认免费额度和用完即停设置。</small>{% endif %}
+    </div>
+    <div class="cols">
+      <label>输出格式<select name="output"><option value="text">文本</option><option value="discovery_candidates" {% if profile.output=='discovery_candidates' %}selected{% endif %}>目录候选 JSON</option></select></label>
+      <label>最大轮数<input type="number" name="max_turns" min="1" max="30" value="{{ profile.get('max_turns',6) }}" required></label>
+    </div>
+  </div>
+  <div class="group">
+    <div class="row"><label for="instructions">任务指令</label><small>最多 16,000 字符</small></div>
+    <textarea id="instructions" name="instructions" rows="9" maxlength="16000" required placeholder="描述目标、允许使用的工具和输出要求">{{ profile.instructions }}</textarea>
+  </div>
+  <div class="group">
+    <h3>可用工具</h3>
+    <div class="tools">{% for t in tools %}
+    <label><input type="checkbox" name="tools" value="{{ t }}" {% if t in profile.get("tools",[]) %}checked{% endif %}><span>{{ tool_labels.get(t,t) }}<code>{{ t }}</code></span></label>
+    {% endfor %}</div>
+  </div>
+  <div class="panel-foot row"><small>保存后只影响新提交的任务</small><div class="inline"><button type="reset" class="secondary">重置</button><button>{{ icon('check') }}保存 Agent</button></div></div>
+</form>
+</div>

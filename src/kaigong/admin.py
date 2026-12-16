@@ -1,10 +1,12 @@
 from hashlib import sha256
 import hmac
+import os
 import re
 import secrets
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -22,12 +24,44 @@ cookie = "kaigong_operator"
 id_pattern = re.compile(r"[a-z][a-z0-9-]{0,62}")
 
 
+def local_time(value, fmt="%m-%d %H:%M:%S"):
+    return value.astimezone(ZoneInfo("Asia/Shanghai")).strftime(fmt) if value else "—"
+
+
+def reason(error):
+    return {
+        "Agent execution failed.": "执行失败，旧版本未记录具体原因。",
+        "Run exceeded its time limit.": "任务超时，请缩小任务范围或检查执行时限。",
+        "The worker stopped before the run finished.": "执行进程失去响应，任务已过期。",
+        "Worker shut down before finishing.": "执行期间服务已停止。",
+    }.get(error, error)
+
+
+templates.env.filters.update(local_time=local_time, reason=reason)
+
+
+def model_from_form(form):
+    model = form.get("model", "").strip()
+    if model == "__custom__":
+        model = field(form, "custom_model", 180)
+    if len(model) > 180 or any(c.isspace() for c in model) or model.startswith("sk-"):
+        raise ValueError("请填写模型 ID")
+    return model or None
+
+
 def render(request: Request, page: str, context: dict, status: int = 200):
+    quota_url = os.getenv("KAIGONG_QUOTA_URL", "")
+    context.update(
+        default_model=os.getenv("KAIGONG_MODEL", ""),
+        model_choices=list(dict.fromkeys(m.strip() for m in os.getenv("KAIGONG_ADMIN_MODELS", "").split(",") if m.strip())),
+        quota_url=quota_url if quota_url.startswith("https://") else "",
+        csrf=csrf(request) if page != "login.html" else "",
+    )
     return templates.TemplateResponse(
         request=request, name=page, context=context, status_code=status,
         headers={
             "Cache-Control": "no-store",
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
             "Referrer-Policy": "same-origin",
             "X-Content-Type-Options": "nosniff",
         },
@@ -73,8 +107,10 @@ async def dashboard(request: Request, *, message: str = "", new_key: str = "", s
     view = await request.app.state.platform.dashboard()
     selected_agent = next((row for row in view["agents"] if row["id"] == request.query_params.get("edit_agent")), {})
     selected_project = next((row for row in view["projects"] if row["id"] == request.query_params.get("edit_project")), {})
+    if not selected_agent and not request.query_params.get("new_agent") and view["agents"]:
+        selected_agent = view["agents"][0]
     return render(request, "dashboard.html", {
-        **view, "csrf": csrf(request), "message": message, "new_key": new_key,
+        **view, "message": message, "new_key": new_key, "stamp": secrets.token_hex(4),
         "tools": sorted(TOOLS), "selected_agent": selected_agent, "selected_project": selected_project,
     }, status)
 
@@ -121,6 +157,8 @@ async def action(request: Request):
         if not isinstance(proof, str) or not secrets.compare_digest(proof.encode(), csrf(request).encode()):
             raise HTTPException(403, "Invalid form token")
         name = form.get("action")
+        root = request.scope.get("root_path", "") + "/admin/"
+        dest = "?saved=1#projects"
         try:
             if name == "logout":
                 await platform.close_admin_session(request.cookies[cookie])
@@ -134,18 +172,20 @@ async def action(request: Request):
                     raise ValueError("请选择已注册的工具。")
                 profile = AgentProfile(
                     instructions=field(form, "instructions", 16000),
-                    model=form.get("model").strip() or None,
+                    model=model_from_form(form),
                     tools=tools,
                     max_turns=int(field(form, "max_turns", 2)),
                     output=form.get("output") or "text",
                 )
                 await platform.save_agent(agent_id, field(form, "name"), profile, form.get("enabled") == "on")
+                dest = f"?edit_agent={agent_id}&saved=1#agents"
             elif name == "save_project":
                 project_id = identifier(form, "project_id")
                 limit = int(field(form, "daily_run_limit", 6))
                 if not 1 <= limit <= 100000:
                     raise ValueError("24 小时任务上限必须在 1 到 100000 之间。")
                 await platform.save_project(project_id, field(form, "name"), limit, form.get("enabled") == "on")
+                dest = f"?edit_project={project_id}&saved=1#projects"
             elif name == "grant":
                 await platform.grant(
                     identifier(form, "project_id"), identifier(form, "agent_id"), form.get("grant") == "yes",
@@ -156,10 +196,11 @@ async def action(request: Request):
             elif name == "revoke_key":
                 await platform.revoke_key(UUID(field(form, "key_id", 36)))
             elif name == "run":
-                await request.app.state.store.create(
+                run = await request.app.state.store.create(
                     {"project_id": identifier(form, "project_id"), "id": None},
                     identifier(form, "agent_id"), field(form, "input", 32000), None,
                 )
+                dest = f"runs/{run['id']}"
             else:
                 raise ValueError("请选择操作。")
         except (AttributeError, ValueError, ValidationError):
@@ -168,14 +209,14 @@ async def action(request: Request):
             return await dashboard(request, message="项目或 Agent 尚未启用，或者项目未获授权。", status=409)
         except RunLimitExceeded:
             return await dashboard(request, message="项目已达到 24 小时任务上限。", status=429)
-    return RedirectResponse(request.scope.get("root_path", "") + "/admin/?saved=1", status_code=303)
+    return RedirectResponse(root + dest, status_code=303)
 
 
 @router.get("/runs/{run_id}", response_class=HTMLResponse)
 async def run_detail(run_id: UUID, request: Request):
     if not await operator(request):
         return RedirectResponse(request.scope.get("root_path", "") + "/admin/login", status_code=303)
-    run = await request.app.state.store.get(run_id)
+    run = await request.app.state.platform.run_detail(run_id)
     if run is None:
         raise HTTPException(404, "Run not found")
     return render(request, "run.html", {"run": run})

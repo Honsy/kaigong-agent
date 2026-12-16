@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from agents import RunContextWrapper, function_tool
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
 
@@ -198,10 +198,39 @@ class Candidate(BaseModel):
     existing_slug: str | None = Field(default=None, max_length=80)
 
 
-candidates_type = TypeAdapter(list[Candidate])
+class RejectedCandidate(ValueError):
+    """Only fixed, user-safe messages are allowed here."""
 
 
-def validate_findings(output: str, state: DiscoveryContext) -> list[dict]:
+def verify_candidate(candidate: Candidate, state: DiscoveryContext, today: date) -> dict:
+    if candidate.category_slug not in state.categories:
+        raise RejectedCandidate("分类不在允许范围内")
+    official = public_url(candidate.official_url)
+    evidence = list(dict.fromkeys(public_url(url) for url in candidate.evidence_urls))
+    if official not in state.read_urls:
+        raise RejectedCandidate("未成功读取产品入口")
+    if any(url not in state.read_urls for url in evidence):
+        raise RejectedCandidate("未成功读取全部证据页")
+    if not today - timedelta(days=14) <= candidate.published_on <= today:
+        raise RejectedCandidate("发布日期超出 14 天范围")
+    key = product_key(official)
+    if candidate.kind == "update":
+        if candidate.existing_slug not in state.catalog_items:
+            raise RejectedCandidate("更新对象未出现在目录查重结果中")
+    elif candidate.existing_slug or any(
+        isinstance(row["url"], str) and row["url"].startswith("https://")
+        and product_key(row["url"]) == key for row in state.catalog_items.values()
+    ):
+        raise RejectedCandidate("产品已收录，请改为更新现有条目")
+    record = candidate.model_dump(mode="json")
+    record.update(official_url=official, evidence_urls=evidence, product_key=key)
+    return record
+
+
+candidates_type = TypeAdapter(list[object])
+
+
+def validate_findings(output: str, state: DiscoveryContext) -> tuple[list[dict], list[dict]]:
     content = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", output, flags=re.IGNORECASE)
     candidates = candidates_type.validate_json(content)
     if len(candidates) > 12:
@@ -211,29 +240,28 @@ def validate_findings(output: str, state: DiscoveryContext) -> list[dict]:
     if candidates and not state.looked_up:
         raise ValueError("No successful catalog lookup recorded.")
     keys = {}
+    rejected = []
     today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
-    for candidate in candidates:
-        if candidate.category_slug not in state.categories:
-            raise ValueError("Candidate is outside the configured catalog categories.")
-        official = public_url(candidate.official_url)
-        evidence = list(dict.fromkeys(public_url(url) for url in candidate.evidence_urls))
-        if official not in state.read_urls or any(url not in state.read_urls for url in evidence):
-            raise ValueError("The product and evidence URLs must come from successfully read official sources.")
-        if not today - timedelta(days=14) <= candidate.published_on <= today:
-            raise ValueError("Candidate is outside the 14-day evidence window.")
-        key = product_key(official)
-        if candidate.kind == "update":
-            if candidate.existing_slug not in state.catalog_items:
-                raise ValueError("Updates must refer to a real catalog entry returned by lookup_catalog.")
-        elif candidate.existing_slug or any(
-            isinstance(row["url"], str) and row["url"].startswith("https://")
-            and product_key(row["url"]) == key for row in state.catalog_items.values()
-        ):
-            raise ValueError("Product is already in the existing catalog.")
-        record = candidate.model_dump(mode="json")
-        record.update(official_url=official, evidence_urls=evidence, product_key=key)
-        keys.setdefault((key, candidate.kind, candidate.published_on), record)
-    return list(keys.values())
+    for index, raw in enumerate(candidates, 1):
+        name = raw.get("name") if isinstance(raw, dict) else None
+        try:
+            candidate = Candidate.model_validate(raw)
+            record = verify_candidate(candidate, state, today)
+            key = (record["product_key"], candidate.kind, candidate.published_on)
+            if key in keys:
+                raise RejectedCandidate("与本次任务中的其他候选重复")
+            keys[key] = record
+            continue
+        except ValidationError as error:
+            location = error.errors(include_input=False)[0]["loc"]
+            field = location[0] if location and location[0] in Candidate.model_fields else "JSON"
+            reason = f"{field} 格式不符合要求"
+        except RejectedCandidate as error:
+            reason = str(error)
+        except ValueError:
+            reason = "网址无效或未使用 HTTPS"
+        rejected.append({"index": index, "name": name[:100] if isinstance(name, str) else "", "reason": reason})
+    return list(keys.values()), rejected
 
 
 DISCOVERY_TOOLS = [list_launch_sources, read_official_page, search_launches, lookup_catalog]

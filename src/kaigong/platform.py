@@ -81,13 +81,35 @@ class Platform:
                     ORDER BY created_at DESC LIMIT 100
                     """)).fetchall(),
                 "runs": await (await db.execute("""
-                    SELECT id, agent, project_id, status, error, created_at
+                    SELECT id, agent, project_id, status, error, created_at, agent_revision,
+                           CASE WHEN agent_profile->>'output' = 'discovery_candidates' THEN left(result, 80) END AS result,
+                           agent_profile->>'model' AS model
                     FROM agent_runs ORDER BY created_at DESC LIMIT 50
                     """)).fetchall(),
                 "audit": await (await db.execute("""
                     SELECT action, target, created_at FROM admin_audit ORDER BY id DESC LIMIT 20
                     """)).fetchall(),
             }
+
+    async def run_detail(self, run_id: UUID) -> dict | None:
+        async with self.pool.connection() as db:
+            run = await (await db.execute("""
+                SELECT id, project_id, agent AS agent_id, agent_revision, status, created_at,
+                       started_at, finished_at, result, usage, error, input, agent_profile->>'model' AS model
+                FROM agent_runs WHERE id = %s
+            """, (run_id,))).fetchone()
+            if run:
+                run["events"] = await (await db.execute("""
+                    SELECT kind, created_at, payload->>'status' AS status, payload->>'phase' AS phase,
+                           payload->>'tool' AS tool, payload->>'reason' AS reason,
+                           payload->>'name' AS name, payload->>'index' AS position,
+                           payload->>'created' AS created, payload->>'verified' AS verified, payload->>'model' AS model
+                    FROM agent_run_events WHERE run_id = %s
+                    AND kind IN ('status', 'progress', 'tool_started', 'tool_finished', 'finding_rejected', 'findings')
+                    ORDER BY id LIMIT 200
+                """, (run_id,))).fetchall()
+                run["model"] = next((e["model"] for e in run["events"] if e["model"]), run["model"])
+            return run
 
     async def save_agent(self, agent_id: str, name: str, profile: AgentProfile, enabled: bool) -> None:
         async with self.pool.connection() as db:

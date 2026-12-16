@@ -1,0 +1,38 @@
+<section id="projects" class="view">
+  <div class="page-title"><h1>项目与密钥</h1><a class="button" href="{{ home }}#projects">{{ icon("plus") }}新建项目</a></div><div class="panel group">
+  <div class="grid">
+    <div>
+      <div class="table-scroll"><table><thead><tr><th>项目</th><th>授权 Agent</th><th>操作</th></tr></thead><tbody>
+      {% for project in projects %}<tr><td>{{ project.name }}<br><code>{{ project.id }}</code> · {{ "启用" if project.enabled else "停用" }}<br><small>{{ project.daily_run_limit }} 次 / 24 小时</small></td><td>{{ project.agents|join('、') or '未授权' }}</td><td><a href="{{ home }}?edit_project={{ project.id }}#projects">编辑</a></td></tr>
+      {% else %}<tr><td colspan="3">暂无项目。</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% if projects and agents %}
+      <details open><summary>管理 Agent 授权</summary>
+        <form method="post" action="{{ home }}action#projects" class="form">{{ action_fields("grant") }}{{ choose_project() }}{{ choose_agent() }}
+          <label>操作<select name="grant"><option value="yes">授予</option><option value="no">撤销</option></select></label><div><button>保存授权</button></div>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    <form method="post" action="{{ home }}action#projects" class="form">
+      {{ action_fields("save_project") }}
+      <h3>{{ "编辑项目" if selected_project else "新增项目" }}</h3>
+      <label>项目 ID<input name="project_id" maxlength="63" pattern="[a-z][a-z0-9-]*" required value="{{ selected_project.id }}" {% if selected_project %}readonly{% endif %}></label>
+      <label>项目名称<input name="name" maxlength="100" required value="{{ selected_project.name }}"></label>
+      <label>24 小时任务上限<input name="daily_run_limit" type="number" min="1" max="100000" required value="{{ selected_project.get('daily_run_limit', 200) }}"></label>
+      <label class="toggle"><input type="checkbox" name="enabled" {% if selected_project.get("enabled", true) %}checked{% endif %}>启用</label>
+      <div><button>保存项目</button> {% if selected_project %}<a href="{{ home }}#projects">开始新增</a>{% endif %}</div>
+    </form>
+  </div>
+  {% if projects %}
+  <details><summary>创建 API 密钥</summary>
+    <form method="post" action="{{ home }}action#projects" class="form">{{ action_fields("create_key") }}{{ choose_project() }}<label>密钥用途<input required name="name" maxlength="100" placeholder="服务名称或用途"></label><div><button>生成密钥</button></div></form>
+  </details>
+  {% endif %}
+  {% if keys %}
+  <div class="table-scroll"><table><thead><tr><th>项目</th><th>密钥</th><th>状态</th><th>操作</th></tr></thead><tbody>
+  {% for key in keys %}<tr><td>{{ key.project_id }}</td><td>{{ key.name }}<br><code>{{ key.prefix }}…</code></td><td>{{ "已撤销" if key.revoked_at else "有效" }}</td><td>
+    {% if not key.revoked_at %}<form method="post" action="{{ home }}action#projects">{{ action_fields("revoke_key") }}<input type="hidden" name="key_id" value="{{ key.id }}"><button class="secondary danger">撤销</button></form>{% endif %}
+  </td></tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+</div></section>

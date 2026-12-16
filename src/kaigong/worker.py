@@ -3,6 +3,7 @@ from functools import partial
 import logging
 import os
 
+from kaigong.failures import describe_failure
 from kaigong.runtime import Runtime
 from kaigong.settings import RuntimeSettings, load_profiles, required_env
 from kaigong.store import Store
@@ -30,8 +31,9 @@ async def work(store: Store, runtime: Runtime, timeout: int) -> None:
             await store.finish(run_id, error="Worker shut down before finishing.")
             raise
         except Exception as error:
-            log.error("Run %s failed (%s)", run_id, type(error).__name__)
-            await store.finish(run_id, error="Agent execution failed.")
+            reason = describe_failure(error)
+            log.error("Run %s failed (%s): %s", run_id, type(error).__name__, reason)
+            await store.finish(run_id, error=reason)
         else:
             await store.finish(run_id, result=output, findings=findings, usage=usage)
 

@@ -58,10 +58,19 @@ class Runtime:
     async def run(self, name: str, task: str, emit: Emit, snapshot: dict | None) -> tuple[str, list[dict] | None, dict]:
         profile = AgentProfile.model_validate(snapshot) if snapshot is not None else self.profiles[name]
         state = DiscoveryContext.load(self.http)
+        model_id = profile.model or self.settings.model
+        instructions = profile.instructions
+        if profile.output == "discovery_candidates":
+            instructions += (
+                f"\n当前北京时间 {datetime.now(ZoneInfo('Asia/Shanghai')).date()}。请逐条核对 official_url 和每条 evidence_urls，"
+                "只使用 read_official_page 成功返回的原始 url，保留路径、末尾斜杠和查询参数。"
+                "搜索结果或页面内的链接仍需单独读取。对每个产品调用 lookup_catalog。"
+                "只输出核实完整的候选，未核实的请省略。"
+            )
         agent = Agent(
             name=name,
-            instructions=profile.instructions,
-            model=self.model_type(model=profile.model or self.settings.model, openai_client=self.client),
+            instructions=instructions,
+            model=self.model_type(model=model_id, openai_client=self.client),
             tools=[TOOLS[tool] for tool in profile.tools],
             model_settings=ModelSettings(
                 reasoning=Reasoning(summary="auto")
@@ -72,7 +81,7 @@ class Runtime:
         tool_names: dict[str, str] = {}
         thinking = False
         try:
-            await emit("progress", {"phase": "model_started"})
+            await emit("progress", {"phase": "model_started", "model": model_id})
             async for event in stream.stream_events():
                 if event.type == "raw_response_event":
                     kind = getattr(event.data, "type", "")
@@ -101,8 +110,12 @@ class Runtime:
             metrics = stream.context_wrapper.usage
             usage = {field: getattr(metrics, field) for field in ("requests", "input_tokens", "output_tokens", "total_tokens")}
             if profile.output == "discovery_candidates":
-                findings = validate_findings(output, state)
-                return f"核实 {len(findings)} 条候选。", findings, usage
+                findings, rejected = validate_findings(output, state)
+                for item in rejected:
+                    await emit("finding_rejected", item)
+                if rejected and not findings:
+                    raise ValueError("All candidates rejected")
+                return f"通过 {len(findings)} 条，驳回 {len(rejected)} 条。", findings, usage
             return output, None, usage
         finally:
             if not stream.is_complete:
